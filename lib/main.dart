@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +40,7 @@ class _BusinessHomeState extends State<BusinessHome> {
   int _selectedIndex = 0;
   String _businessName = 'My business';
   bool _onboarded = false;
+  bool _loadingProfile = true;
 
   static const _sections = [
     _SectionData('Overview', Icons.space_dashboard_outlined),
@@ -51,7 +53,23 @@ class _BusinessHomeState extends State<BusinessHome> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showOnboarding());
+    _loadBusinessProfile();
+  }
+
+  Future<void> _loadBusinessProfile() async {
+    final preferences = await SharedPreferences.getInstance();
+    final savedName = preferences.getString('business_name');
+    if (!mounted) return;
+    setState(() {
+      if (savedName != null && savedName.trim().isNotEmpty) {
+        _businessName = savedName;
+        _onboarded = true;
+      }
+      _loadingProfile = false;
+    });
+    if (!_onboarded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showOnboarding());
+    }
   }
 
   Future<void> _showOnboarding() async {
@@ -74,7 +92,12 @@ class _BusinessHomeState extends State<BusinessHome> {
     );
     controller.dispose();
     if (!mounted) return;
-    if (name != null) setState(() { _businessName = name; _onboarded = true; });
+    if (name != null) {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString('business_name', name);
+      if (!mounted) return;
+      setState(() { _businessName = name; _onboarded = true; });
+    }
     else _showOnboarding();
   }
 
@@ -86,7 +109,9 @@ class _BusinessHomeState extends State<BusinessHome> {
         title: Row(children: [Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFFE1F5F2), borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF087F78))), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('POCKET BUSINESS', style: TextStyle(fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w800, color: Color(0xFF718096))), Text(_businessName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700))]))]),
         actions: [IconButton(tooltip: 'Notifications', onPressed: () => _message('Notifications will appear here when enabled.'), icon: const Icon(Icons.notifications_none_rounded)), const SizedBox(width: 6)],
       ),
-      body: SafeArea(child: isOverview ? _dashboard() : _modulePage(_sections[_selectedIndex].label)),
+      body: SafeArea(child: _loadingProfile
+          ? const Center(child: CircularProgressIndicator())
+          : isOverview ? _dashboard() : _modulePage(_sections[_selectedIndex].label)),
       floatingActionButton: _selectedIndex == 1 ? FloatingActionButton.extended(onPressed: () => _message('Sales entry is coming in Stage 2.'), icon: const Icon(Icons.add), label: const Text('New sale')) : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
